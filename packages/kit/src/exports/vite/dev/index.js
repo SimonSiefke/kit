@@ -35,6 +35,27 @@ import { write_server } from '../../../core/sync/write_server.js';
 import { write_tsconfig } from '../../../core/sync/write_tsconfig/index.js';
 import create_manifest_data from '../../../core/sync/create_manifest_data/index.js';
 
+let fetch_wrapped = false;
+
+/**
+ * Makes the global `fetch` throw a helpful error for relative URLs. This happens once per
+ * process and outside of `dev`, otherwise each restart of the dev server stacks another
+ * wrapper that retains the previous server
+ */
+function wrap_fetch() {
+	if (fetch_wrapped) return;
+	fetch_wrapped = true;
+
+	const fetch = globalThis.fetch;
+	globalThis.fetch = (info, init) => {
+		if (typeof info === 'string' && !SCHEME.test(info)) {
+			e.fetch_relative_url({ url: info });
+		}
+
+		return fetch(info, init);
+	};
+}
+
 /**
  * @param {typeof import('vite')} vite the peer resolved vite module
  * @param {ViteDevServer} vite_dev_server
@@ -67,14 +88,7 @@ export async function dev(
 		);
 	};
 
-	const fetch = globalThis.fetch;
-	globalThis.fetch = (info, init) => {
-		if (typeof info === 'string' && !SCHEME.test(info)) {
-			e.fetch_relative_url({ url: info });
-		}
-
-		return fetch(info, init);
-	};
+	wrap_fetch();
 
 	write_tsconfig(svelte_config, root);
 
